@@ -3548,3 +3548,124 @@ new MutationObserver(later).observe(document.documentElement,{childList:true,sub
   });
 })();
 </script>
+<script>
+(function(){
+  // ═══ 함수 목록 정리 (2026-12-17) ═══
+  // '삭제'가 아니라 '목록에서 숨김'입니다. 숨긴 함수의 코드는 그대로 두고 window.HIDDEN_FUNCTIONS 에 보관합니다.
+  // 다시 보이게 하려면 아래 HIDE 설정에서 해당 키(또는 카테고리 이름)를 빼면 됩니다.
+  var HIDE = {
+    functions: ['특수문자제거'],                                     // 텍스트 편집에서 숨길 함수 키
+    categories: ['날짜 / 시간'],                                     // 통째로 숨길 카테고리
+    keepOnly: { '숫자/금액/계좌번호': ['은행코드은행명', '계좌번호정리'] } // 이 카테고리는 아래 2개만 남기고 나머지 숨김
+  };
+  var RENAME = { '숫자/금액/계좌번호': '계좌번호' };                  // 카테고리 이름 변경
+
+  if (typeof CATEGORIES === 'undefined') return;
+  window.HIDDEN_FUNCTIONS = window.HIDDEN_FUNCTIONS || [];
+  window.HIDDEN_CATEGORIES = window.HIDDEN_CATEGORIES || [];
+
+  // 1) 이미 만들어진 행들의 현재 선택을 기억 (인덱스가 바뀌므로 객체로 기억)
+  var rows = (typeof rowsInGrid === 'function') ? rowsInGrid() : [];
+  var saved = rows.map(function(row){
+    var c = row.querySelector('.catSel'), f = row.querySelector('.fnSel');
+    var cat = (c && c.value !== '') ? CATEGORIES[+c.value] : null;
+    var fn = (cat && f && f.value !== '') ? cat.functions[+f.value] : null;
+    return { row: row, cat: cat, fn: fn };
+  });
+
+  // 2) 어떤 것을 숨길지 계산 (인덱스 기준)
+  var plan = [];   // { ci, whole, fis:[...] }
+  CATEGORIES.forEach(function(cat, ci){
+    if (HIDE.categories.indexOf(cat.name) > -1){ plan.push({ ci: ci, whole: true, fis: [] }); return; }
+    var keep = HIDE.keepOnly[cat.name], fis = [];
+    cat.functions.forEach(function(fn, fi){
+      var hide = keep ? keep.indexOf(fn.key) === -1
+                      : (cat.name === '텍스트 편집' && HIDE.functions.indexOf(fn.key) > -1);
+      if (hide) fis.push(fi);
+    });
+    if (fis.length) plan.push({ ci: ci, whole: false, fis: fis });
+  });
+
+  // 3) 오른쪽 '사용 가능한 기능' 목록에서 해당 항목 제거 (뒤에서부터)
+  var listEl = document.getElementById('fnList');
+  var detailsList = listEl ? [].slice.call(listEl.querySelectorAll('details')) : [];
+  plan.slice().reverse().forEach(function(p){
+    var d = detailsList[p.ci], cat = CATEGORIES[p.ci];
+    if (!d) return;
+    if (p.whole){ d.parentNode.removeChild(d); return; }
+    var items = [].slice.call(d.querySelectorAll('.fn-item'));
+    p.fis.slice().reverse().forEach(function(fi){
+      var it = (items.length === cat.functions.length) ? items[fi] : null;
+      if (!it){
+        var label = cat.functions[fi].label;
+        it = items.filter(function(x){ var s = x.querySelector('strong'); return s && s.textContent === label; })[0];
+      }
+      if (it && it.parentNode) it.parentNode.removeChild(it);
+    });
+  });
+
+  // 4) 배열에서 빼서 보관소로 이동 (뒤에서부터)
+  var hiddenKeys = [], hiddenLabels = [];
+  plan.slice().reverse().forEach(function(p){
+    var cat = CATEGORIES[p.ci];
+    if (p.whole){
+      cat.functions.forEach(function(fn){ window.HIDDEN_FUNCTIONS.push({ category: cat.name, fn: fn }); hiddenKeys.push(cat.name + '||' + fn.key); hiddenLabels.push(fn.label); });
+      window.HIDDEN_CATEGORIES.push(cat);
+      CATEGORIES.splice(p.ci, 1);
+    } else {
+      p.fis.slice().reverse().forEach(function(fi){
+        var fn = cat.functions.splice(fi, 1)[0];
+        window.HIDDEN_FUNCTIONS.push({ category: cat.name, fn: fn });
+        hiddenKeys.push(cat.name + '||' + fn.key); hiddenLabels.push(fn.label);
+      });
+    }
+  });
+
+  // 5) 카테고리 이름 변경 (+ 오른쪽 목록 제목)
+  CATEGORIES.forEach(function(cat, ci){
+    if (!RENAME[cat.name]) return;
+    cat.name = RENAME[cat.name];
+    var d = listEl && listEl.querySelectorAll('details')[ci];
+    var s = d && d.querySelector('summary');
+    if (s) s.textContent = cat.name;
+  });
+
+  // 6) 행마다 '구분' 목록을 새로 만들고, 선택해 둔 값은 새 인덱스로 옮김 (숨긴 함수를 골라 둔 행은 비움)
+  var optionsHtml = '<option value="">구분 선택</option>' +
+    CATEGORIES.map(function(cat, idx){ return '<option value="' + idx + '">' + cat.name + '</option>'; }).join('');
+  saved.forEach(function(s){
+    var c = s.row.querySelector('.catSel'), f = s.row.querySelector('.fnSel');
+    if (!c) return;
+    c.innerHTML = optionsHtml;
+    if (!s.cat){ c.value = ''; return; }
+    var ni = CATEGORIES.indexOf(s.cat), fi = (s.fn && ni > -1) ? s.cat.functions.indexOf(s.fn) : -1;
+    if (ni === -1 || fi === -1){
+      c.value = ''; c.dispatchEvent(new Event('change', { bubbles: true }));
+      return;
+    }
+    c.value = String(ni); c.dispatchEvent(new Event('change', { bubbles: true }));
+    if (f){ f.value = String(fi); f.dispatchEvent(new Event('change', { bubbles: true })); }
+  });
+
+  // 7) 즐겨찾기에 들어 있던 숨긴 함수 정리 (저장값 + 화면의 칩)
+  try {
+    var raw = localStorage.getItem('xlFuncFavorites');
+    if (raw){
+      var favs = JSON.parse(raw);
+      if (Array.isArray(favs)){
+        var kept = favs.filter(function(id){ return hiddenKeys.indexOf(id) === -1; });
+        if (kept.length !== favs.length) localStorage.setItem('xlFuncFavorites', JSON.stringify(kept));
+      }
+    }
+  } catch (e) {}
+  var bar = document.getElementById('favList');
+  if (bar){
+    [].slice.call(bar.querySelectorAll('.fav-chip')).forEach(function(chip){
+      var nm = chip.querySelector('.fav-name');
+      if (nm && hiddenLabels.indexOf(nm.textContent) > -1) chip.parentNode.removeChild(chip);
+    });
+    var cnt = document.getElementById('favCount');
+    if (cnt) cnt.textContent = '(' + bar.querySelectorAll('.fav-chip').length + '/10)';
+  }
+})();
+</script>
