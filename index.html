@@ -3556,7 +3556,10 @@ new MutationObserver(later).observe(document.documentElement,{childList:true,sub
   var HIDE = {
     functions: ['특수문자제거'],                                     // 텍스트 편집에서 숨길 함수 키
     categories: ['날짜 / 시간'],                                     // 통째로 숨길 카테고리
-    keepOnly: { '숫자/금액/계좌번호': ['은행코드은행명', '계좌번호정리'] } // 이 카테고리는 아래 2개만 남기고 나머지 숨김
+    keepOnly: {                                                       // 이 카테고리들은 아래 함수만 남기고 나머지 숨김
+      '숫자/금액/계좌번호': ['은행코드은행명', '계좌번호정리'],
+      '주민번호/생년월일': ['주민번호생년월일전환']                    // 원하는 형식의 생년월일로 전환
+    }
   };
   var RENAME = { '숫자/금액/계좌번호': '계좌번호' };                  // 카테고리 이름 변경
 
